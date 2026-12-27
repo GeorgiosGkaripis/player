@@ -2410,6 +2410,9 @@
     document.getElementById('zoomIn').addEventListener('click', () => setZoom(appZoom + 10));
     try { setZoom(Number(localStorage.getItem('garipisZoom')) || 100); } catch (e) {}
 
+    // Λειτουργία χωρίς ίντερνετ
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
     // Initialize
     loadActiveSong(true);
     checkIncomingHashImport();
