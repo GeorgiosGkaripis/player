@@ -404,7 +404,23 @@
     </aside>
   </main>
 
-  <footer class="text-center text-xs text-slate-400 px-4 py-6">© 2026 | ΓΚΑΡΙΠΗΣ ΓΙΩΡΓΟΣ | Συγχορδίες &amp; Στίχοι | ΜΕ ΕΠΙΦΥΛΑΞΗ ΠΑΝΤΟΣ ΝΟΜΙΜΟΥ ΔΙΚΑΙΩΜΑΤΟΣ</footer>
+  <footer class="text-center text-xs text-slate-400 px-4 pt-6 pb-24">© 2026 | ΓΚΑΡΙΠΗΣ ΓΙΩΡΓΟΣ | Συγχορδίες &amp; Στίχοι | ΜΕ ΕΠΙΦΥΛΑΞΗ ΠΑΝΤΟΣ ΝΟΜΙΜΟΥ ΔΙΚΑΙΩΜΑΤΟΣ</footer>
+
+  <!-- Βίντεο κάτω δεξιά -->
+  <div id="videoDock" class="no-print" style="position:fixed;right:12px;bottom:12px;z-index:40;width:min(360px,70vw);background:#0f1d3d;border:1px solid #2b4170;border-radius:12px;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.5)">
+    <div style="display:flex;justify-content:flex-end;gap:6px;padding:6px;font-size:13px;color:#e2e8f0">
+      <button type="button" id="videoToggle" style="margin-right:auto;font-weight:700;padding:4px 8px">🎬 Βίντεο</button>
+      <button type="button" id="videoSet" style="padding:4px 8px">Βάλε link</button>
+    </div>
+    <div id="videoBox" style="display:none;aspect-ratio:16/9"></div>
+  </div>
+
+  <!-- Ζουμ όλης της εφαρμογής -->
+  <div id="zoomDock" class="no-print" style="position:fixed;left:12px;bottom:12px;z-index:40;display:flex;align-items:center;gap:4px;background:#0f1d3d;border:1px solid #2b4170;border-radius:12px;padding:4px;color:#e2e8f0;font-weight:700">
+    <button type="button" id="zoomOut" style="width:40px;height:40px;font-size:22px">−</button>
+    <span id="zoomValue" style="min-width:48px;text-align:center;font-size:13px">100%</span>
+    <button type="button" id="zoomIn" style="width:40px;height:40px;font-size:22px">+</button>
+  </div>
 
   <!-- Kithara.to Importer Modal (1-Click Bookmarklet + Smart Paste Parser) -->
   <div id="kitharaModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4 no-print">
@@ -1037,7 +1053,14 @@
           var pageLines = doc.body.innerText.split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
           var at = pageLines.indexOf(title);
           var artist = at >= 0 ? pageLines[at + 1] : '';
-          return { title: title, artist: artist, rawText: songText, chords: hits.length };
+          var video = '';
+          Array.prototype.some.call(doc.querySelectorAll('iframe[src], a[href], [data-video-id], [data-youtube-id]'), function (e) {
+            var u = e.getAttribute('src') || e.getAttribute('href') || '';
+            var f = /(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/))([\w-]{11})/.exec(u);
+            video = f ? f[1] : (e.getAttribute('data-video-id') || e.getAttribute('data-youtube-id') || '');
+            return /^[\w-]{11}$/.test(video) || (video = '', false);
+          });
+          return { title: title, artist: artist, rawText: songText, chords: hits.length, video: video };
     }
 
     // 1-Click Bookmarklet: reads the song from the kithara.to page as it is shown on screen
@@ -1542,6 +1565,7 @@
       songMeterBadge.textContent = `${state.meter}/${state.meter > 4 ? 8 : 4}`;
       meterSelect.value = String(state.meter);
       songTitleHeader.textContent = song.title;
+      showVideo(song);
       songArtistHeader.textContent = song.artist;
 
       state.sections = parseSongText(song.text);
@@ -1740,6 +1764,7 @@
         };
 
         const old = state.songs.find((x) => x.title === newSong.title && x.artist === newSong.artist);
+        newSong.video = payload.video || (old && old.video) || '';
         if (old) Object.assign(newSong, { bpm: old.bpm, meter: old.meter });
         state.songs = state.songs.filter((x) => x !== old);
         state.songs.unshift(newSong);
@@ -2128,6 +2153,7 @@
             artist: String(s.artist || 'Άγνωστος'),
             bpm: Number(s.bpm) || 96,
             meter: Number(s.meter) || 4,
+            video: s.video || '',
             text: String(s.text),
           }));
           if (validSongs.length === 0) throw new Error('No valid songs');
@@ -2341,6 +2367,48 @@
       showToast('Το τραγούδι αποθηκεύτηκε!');
       startPlayback();
     });
+
+    // Βίντεο YouTube κάτω δεξιά
+    let videoOpen = true;
+    function showVideo(song) {
+      const box = document.getElementById('videoBox');
+      const id = /^[\w-]{11}$/.test(song.video || '') ? song.video : '';
+      if (box.dataset.id !== id) {
+        box.dataset.id = id;
+        box.innerHTML = id ? `<iframe src="https://www.youtube.com/embed/${id}?playsinline=1&rel=0" style="width:100%;height:100%;border:0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>` : '';
+      }
+      box.style.display = id && videoOpen ? 'block' : 'none';
+      document.getElementById('videoSet').textContent = id ? 'Άλλαξε' : 'Βάλε link';
+    }
+    document.getElementById('videoToggle').addEventListener('click', () => {
+      videoOpen = !videoOpen;
+      // Στο κλείσιμο αφαιρείται το βίντεο για να σταματήσει ο ήχος
+      if (!videoOpen) { const box = document.getElementById('videoBox'); box.innerHTML = ''; box.dataset.id = ''; }
+      showVideo(getCurrentSong());
+      if (videoOpen && !getCurrentSong().video) document.getElementById('videoSet').click();
+    });
+    document.getElementById('videoSet').addEventListener('click', () => {
+      const link = window.prompt('Επικολλήστε το link του βίντεο από το YouTube:');
+      if (!link) return;
+      const found = /(?:youtu\.be\/|[?&]v=|embed\/|shorts\/|live\/)([\w-]{11})/.exec(link);
+      if (!found) { showToast('Δεν αναγνωρίστηκε link του YouTube.'); return; }
+      getCurrentSong().video = found[1];
+      saveSongsToStorage(state.songs);
+      videoOpen = true;
+      showVideo(getCurrentSong());
+    });
+
+    // Ζουμ
+    let appZoom = 100;
+    function setZoom(value) {
+      appZoom = Math.min(150, Math.max(50, value));
+      document.documentElement.style.zoom = appZoom / 100;
+      document.getElementById('zoomValue').textContent = `${appZoom}%`;
+      try { localStorage.setItem('garipisZoom', appZoom); } catch (e) {}
+    }
+    document.getElementById('zoomOut').addEventListener('click', () => setZoom(appZoom - 10));
+    document.getElementById('zoomIn').addEventListener('click', () => setZoom(appZoom + 10));
+    try { setZoom(Number(localStorage.getItem('garipisZoom')) || 100); } catch (e) {}
 
     // Initialize
     loadActiveSong(true);

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Στείλε στο Player
 // @namespace    georgiosgkaripis
-// @version      1.0
+// @version      1.1
 // @description  Κουμπί που στέλνει το τραγούδι του kithara.to στο Player
 // @match        https://kithara.to/*
 // @match        https://*.kithara.to/*
@@ -84,7 +84,14 @@
           var pageLines = doc.body.innerText.split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
           var at = pageLines.indexOf(title);
           var artist = at >= 0 ? pageLines[at + 1] : '';
-          return { title: title, artist: artist, rawText: songText, chords: hits.length };
+          var video = '';
+          Array.prototype.some.call(doc.querySelectorAll('iframe[src], a[href], [data-video-id], [data-youtube-id]'), function (e) {
+            var u = e.getAttribute('src') || e.getAttribute('href') || '';
+            var f = /(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/))([\w-]{11})/.exec(u);
+            video = f ? f[1] : (e.getAttribute('data-video-id') || e.getAttribute('data-youtube-id') || '');
+            return /^[\w-]{11}$/.test(video) || (video = '', false);
+          });
+          return { title: title, artist: artist, rawText: songText, chords: hits.length, video: video };
     }
 
   if (window.top !== window || !/\/stixoi\//.test(location.pathname)) return;
